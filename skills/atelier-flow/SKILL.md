@@ -52,7 +52,7 @@ whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子
 | `chore check` | Lead | 跑杂务的环境检查并记下指纹。不需要 verifier。 |
 | `plan save --text "<markdown>"` | architect | 写入计划。不代表批准。 |
 | `plan approve` | 用户的终端 | 记下当前计划哈希。计划一改就失效。代理不能跑。 |
-| `plan approve --kage-issue <issue-id>` | Lead（仅 Kage） | 用 `kage issue comment list <issue-id> --json` 读评论。至少一条 `author_type` 为 `member` 的评论紧挨当前哈希并表示批准（`批准`、`同意`、`approve` / `approved` / `approval`、`lgtm`；`不批准` 和 `do not approve` 不算），才记下哈希。失败则不批准。不要用 Kage 的 `issue approve`。 |
+| `plan approve --kage-issue <issue-id>` | Lead（仅 Kage） | 用 `kage issue comment list <issue-id>` 读评论（默认就是 JSON，不要加 `--json`）。至少一条 `author_type` 为 `member` 的评论紧挨当前哈希并表示批准（`批准`、`同意`、`approve` / `approved` / `approval`、`lgtm`；`不批准` 和 `do not approve` 不算），才记下哈希。失败则不批准。不要用 Kage 的 `issue approve`。 |
 | `evidence record --task <id> --kind verify` | verifier | 跑 init 时的验证命令并记下指纹。 |
 | `evidence record --task <id> --kind ci` | shipper | 跑 CI 命令。`status` 要看到新鲜的 `CI_FRESH`。 |
 | `evidence record --task <id> --kind plan` | architect | 仅当计划已批准。 |

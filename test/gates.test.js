@@ -510,7 +510,7 @@ function memberComment(text) {
 function kageSpawn(items, issue = 'ISSUE-1') {
   return (command, args) => {
     assert.equal(command, 'kage')
-    assert.deepEqual(args, ['issue', 'comment', 'list', issue, '--json'])
+    assert.deepEqual(args, ['issue', 'comment', 'list', issue])
     return { status: 0, stdout: `${JSON.stringify({ items })}\n`, stderr: '' }
   }
 }
