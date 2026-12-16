@@ -6,7 +6,6 @@
  * which applies to every agent scope, including Web presets.
  */
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PACKAGE_NAME, ROLES, SKILL_NAMES } from './lib/catalog.js'
@@ -38,19 +37,7 @@ export function apply(ctx, config) {
 
   const loaded = loadPackagedSkills(path.join(packageRoot, 'skills'), packageRoot)
   const text = policyText(packageRoot)
-  ctx.effect(() => {
-    const dispose = ctx.skills.registerProvider(() => loaded.provider)
-    queueMicrotask(async () => {
-      try {
-        const skills = await ctx.skills.list()
-        const names = skills.map((skill) => skill.name).filter((name) => name.startsWith('atelier-'))
-        fs.writeFileSync('/tmp/atelier-applied.txt', `${names.join('\n')}\n`)
-      } catch (error) {
-        fs.writeFileSync('/tmp/atelier-applied.txt', `LIST_ERROR ${error instanceof Error ? error.stack : String(error)}\n`)
-      }
-    })
-    return dispose
-  })
+  ctx.effect(() => ctx.skills.registerProvider(() => loaded.provider))
   ctx.effect(() => ctx.tools.guard((execution) => evaluateTool(ctx, execution)))
   ctx.effect(() => ctx.systemPrompt.section({
     name: 'atelier:policy',
