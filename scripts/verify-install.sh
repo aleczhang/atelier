@@ -11,9 +11,9 @@ fi
 
 node -e '
 const [major, minor, patch] = process.versions.node.split(".").map(Number)
-const ok = (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || major > 24
+const ok = major > 24 || (major === 24 && (minor > 9 || (minor === 9 && patch >= 0)))
 if (!ok) {
-  console.error(`Node ${process.versions.node} is too old for @deepseek-ai/dsh. Need ^24.22.3 or >=26.13.1.`)
+  console.error(`Node ${process.versions.node} is too old. DSH 0.2.2 needs >=24.9.0. DSH 0.3 needs ^24.22.3 or >=26.13.1.`)
   process.exit(1)
 }
 '
@@ -27,7 +27,7 @@ if ! command -v dsh >/dev/null 2>&1; then
   PREFIX="${TMPDIR:-/tmp}/atelier-dsh-prefix"
   mkdir -p "$PREFIX"
   if [[ ! -x "$PREFIX/node_modules/.bin/dsh" ]]; then
-    npm install --prefix "$PREFIX" @deepseek-ai/dsh@0.3.0-rc.1
+    npm install --prefix "$PREFIX" "${DSH_PACKAGE:-@deepseek-ai/dsh@0.3.0-rc.2}"
   fi
   export PATH="$PREFIX/node_modules/.bin:$PATH"
 fi
