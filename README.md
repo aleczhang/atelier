@@ -41,13 +41,13 @@ dsh plugin --profile web add "file:/绝对路径/atelier"
 | `atelier-adversary` | adversary |
 | `atelier-shipper` | shipper |
 
-目标项目里的状态写在该项目的 `.dsh/atelier/`（`run.json`、`plan.md`、`decisions.tsv`、`drafts/`）。这是当前工作区的运行记录，不是插件源码的一部分。
+目标项目里的状态写在该项目的 `.dsh/atelier/`（`run.json`、`chore.json`、`plan.md`、`decisions.tsv`、`drafts/`）。这是当前工作区的运行记录，不是插件源码的一部分。`run.json` 是唯一的 feature、bug 或 refactor。`chore.json` 单独记下杂务，不占用那一次开发 init。
 
 ## 六个角色
 
 常驻六人。最少先启动三人：Lead、Implementer、Verifier。Lead 就是根会话，名字 `lead` 被保留，不要再创建一个叫 lead 的子代理。其余五人由 Lead 用 `subagent` 拉起，名字用 `architect`、`implementer`、`verifier`、`adversary`、`shipper`。
 
-1. **Lead**：拆任务、拉起队友、看任务板、守闸门、汇总。不做大段 diff。
+1. **Lead**：拆任务、拉起队友、看任务板、守闸门、汇总。初始化、装依赖、准备环境也由 Lead 自己做。不做大段 diff。
 2. **Architect**：改动前定类型、模块边界和状态归属。不实现。
 3. **Implementer**：领取任务写代码，并留下可复现的验证入口。
 4. **Verifier**：对真实产物跑检查。没有证据就不算完成。有第二个已授权模型时换一个，不要和实现者用同一个。
@@ -56,10 +56,11 @@ dsh plugin --profile web add "file:/绝对路径/atelier"
 
 临时多问一句可以用额外的 subagent，干完就停。他们不是常驻成员。默认子代理深度通常是 1，所以只有 Lead 负责拉人。
 
-Playbook 三选一：
+Playbook：
 
 - `feature` 和 `refactor`：先有计划，用户批准后才能改代码。
 - `bug`：不要求计划批准，但验证命令必须能说明失败。
+- `chore`：初始化、安装依赖、准备部署环境。Lead 自己做，不启动 Implementer，也不需要 Verifier。不要求计划批准。状态在 `chore.json`，可以发生在开发 run 之前或之后。做完后 Lead 自己运行 `chore check`。生产部署、密钥和删除数据只准备，由用户确认并自己执行。构建或部署配置如果更接近功能开发，改走 `feature`。
 
 `write_scopes` 按包或目录拆开。Harness 里的重叠提示只是警告。
 
@@ -73,12 +74,15 @@ Playbook 三选一：
 
 ```bash
 node <包路径>/bin/atelier.mjs init --playbook feature --verify "<这个仓库自己的验收命令>"
+node <包路径>/bin/atelier.mjs init --playbook chore --verify "<能证明环境可用的命令>"
+node <包路径>/bin/atelier.mjs chore check
 node <包路径>/bin/atelier.mjs plan save --text "# 标题"
 node <包路径>/bin/atelier.mjs evidence record --task <id> --kind verify
 node <包路径>/bin/atelier.mjs status
 ```
 
-- **计划**：`feature` / `refactor` 在 `plan approve` 之前，写入和会改文件的 shell 被拒绝。批准必须由用户在自己的终端执行。代理调用 `plan approve` 会被拒绝。计划正文一变，旧批准就失效。`bug` 在 `init` 之后可以改代码。
+- **计划**：`feature` / `refactor` 在 `plan approve` 之前，写入和会改文件的 shell 被拒绝。批准必须由用户在自己的终端执行。代理调用 `plan approve` 会被拒绝。计划正文一变，旧批准就失效。`bug` 在 `init` 之后可以改代码。`chore` 不需要计划批准，但不会打开一个尚未批准的 feature 或 refactor。
+- **杂务**：`chore check` 由 Lead 执行，命令要能说明依赖已装好且测试能跑，或者服务能起来。指纹过期后要重跑。它不代替开发任务的 verifier。
 - **证据**：`team_task_update` 的 `complete` 必须先有该任务的成功证据。证据由脚本实际跑验收命令后写入，`true`、`echo`、`node -e` 这类命令会被拒绝。
 - **过期**：证据记下当时的 `HEAD`、相对 HEAD 的 diff 和未跟踪文件。工作区变了就不能拿旧证据完成任务。`.dsh/atelier` 自己不计入指纹。
 - **对抗**：`adversary record` 只有在复现命令退出码为 0 时才保留缺陷。未解决的缺陷会挡住 `complete`。`adversary recheck` 只有在同一条命令不再成功时才把它标成已解决。
