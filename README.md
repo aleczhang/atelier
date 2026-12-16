@@ -77,11 +77,12 @@ node <包路径>/bin/atelier.mjs init --playbook feature --verify "<这个仓库
 node <包路径>/bin/atelier.mjs init --playbook chore --verify "<能证明环境可用的命令>"
 node <包路径>/bin/atelier.mjs chore check
 node <包路径>/bin/atelier.mjs plan save --text "# 标题"
+node <包路径>/bin/atelier.mjs plan approve --kage-issue <issue-id>
 node <包路径>/bin/atelier.mjs evidence record --task <id> --kind verify
 node <包路径>/bin/atelier.mjs status
 ```
 
-- **计划**：`feature` / `refactor` 在 `plan approve` 之前，写入和会改文件的 shell 被拒绝。批准必须由用户在自己的终端执行。代理调用 `plan approve` 会被拒绝。计划正文一变，旧批准就失效。`bug` 在 `init` 之后可以改代码。`chore` 不需要计划批准，但不会打开一个尚未批准的 feature 或 refactor。
+- **计划**：`feature` / `refactor` 在计划批准之前，写入和会改文件的 shell 被拒绝。用户在自己的终端执行 `plan approve`。代理执行不带 `--kage-issue` 的 `plan approve` 会被拒绝。跑在 Kage 上时，Lead 把计划和当前哈希发到 issue，停下来；成员的评论里带上这个哈希并表示批准之后，Lead 执行 `plan approve --kage-issue <issue-id>`。不要用 Kage 的 `issue approve`，那是接受 issue。`author_type` 为 agent 或 system 的评论不算，旧哈希也不算。计划正文一变，旧批准就失效。`bug` 在 `init` 之后可以改代码。`chore` 不需要计划批准，但不会打开一个尚未批准的 feature 或 refactor。
 - **杂务**：`chore check` 由 Lead 执行，命令要能说明依赖已装好且测试能跑，或者服务能起来。指纹过期后要重跑。它不代替开发任务的 verifier。
 - **证据**：`team_task_update` 的 `complete` 必须先有该任务的成功证据。证据由脚本实际跑验收命令后写入，`true`、`echo`、`node -e` 这类命令会被拒绝。
 - **过期**：证据记下当时的 `HEAD`、相对 HEAD 的 diff 和未跟踪文件。工作区变了就不能拿旧证据完成任务。`.dsh/atelier` 自己不计入指纹。

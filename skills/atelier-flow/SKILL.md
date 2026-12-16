@@ -11,8 +11,10 @@ whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子
 ## feature
 
 1. `init --playbook feature --verify "<验收命令>"`。
-2. architect 只定类型、模块边界和状态归属，并用 `plan save` 保存计划。
-3. 停下来，请用户在自己的终端执行 `plan approve`。代理执行会被拒绝。
+2. architect 只定类型、模块边界和状态归属，并用 `plan save` 保存计划。记下它打印的哈希。
+3. 停下来等批准。两条路不要混用：
+   - 用户在自己的终端执行 `plan approve`。代理执行不带 `--kage-issue` 的 `plan approve` 会被拒绝。
+   - 跑在 Kage 上时，Lead 把计划正文和当前哈希发到该 issue，然后停。成员回复要是 `author_type` 为 `member` 的评论，紧挨着这个哈希表示批准，例如 `批准计划 <hash>` 或 `approve <hash>`。然后 Lead 执行 `plan approve --kage-issue <issue-id>`。不要用 Kage 的 `issue approve`，那是接受 issue，不是批准计划。`agent` 和 `system` 的评论不算。没有当前哈希的成员评论不算。计划一改，哈希就变，旧评论不能批准新计划。
 4. 批准后创建任务：实现任务的 `write_scopes` 按目录分开；验证任务依赖实现任务；ship 任务依赖验证任务。
 5. 至少启动 implementer 和 verifier。风险高或用户要求时，在验证通过后启动 adversary。最后启动 shipper。
 6. verifier 跑 `evidence record --task <id> --kind verify`。shipper 跑 `--kind ci`。
@@ -27,7 +29,7 @@ whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子
 
 ## refactor
 
-与 feature 相同，计划必须先被批准。验收命令应证明行为没有被改坏，通常是现有测试。architect 写清楚哪些边界不动。
+与 feature 相同，计划必须先被批准。用户终端用 `plan approve`；跑在 Kage 上用 `plan approve --kage-issue <issue-id>`，不要用 Kage 的 `issue approve`。验收命令应证明行为没有被改坏，通常是现有测试。architect 写清楚哪些边界不动。
 
 ## chore
 
@@ -49,7 +51,8 @@ whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子
 | `init --playbook chore --verify "<环境检查>"` | Lead | 写入 `chore.json`。不占用开发 init。再次执行会替换杂务记录。 |
 | `chore check` | Lead | 跑杂务的环境检查并记下指纹。不需要 verifier。 |
 | `plan save --text "<markdown>"` | architect | 写入计划。不代表批准。 |
-| `plan approve` | 用户的终端 | 记下当前计划哈希。计划一改就失效。 |
+| `plan approve` | 用户的终端 | 记下当前计划哈希。计划一改就失效。代理不能跑。 |
+| `plan approve --kage-issue <issue-id>` | Lead（仅 Kage） | 用 `kage issue comment list <issue-id> --json` 读评论。至少一条 `author_type` 为 `member` 的评论紧挨当前哈希并表示批准（`批准`、`同意`、`approve` / `approved` / `approval`、`lgtm`；`不批准` 和 `do not approve` 不算），才记下哈希。失败则不批准。不要用 Kage 的 `issue approve`。 |
 | `evidence record --task <id> --kind verify` | verifier | 跑 init 时的验证命令并记下指纹。 |
 | `evidence record --task <id> --kind ci` | shipper | 跑 CI 命令。`status` 要看到新鲜的 `CI_FRESH`。 |
 | `evidence record --task <id> --kind plan` | architect | 仅当计划已批准。 |
