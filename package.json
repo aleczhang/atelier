@@ -1,0 +1,45 @@
+{
+  "name": "atelier",
+  "version": "0.1.0",
+  "description": "A general development-team template for DeepSeek Harness: six roles, shared-checkout task flow, and scripted gates.",
+  "type": "module",
+  "license": "MIT",
+  "main": "index.js",
+  "bin": {
+    "atelier": "./bin/atelier.mjs"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "lib",
+    "bin",
+    "skills",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-0 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aleczhang/atelier.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "atelier"
+  ],
+  "bugs": {
+    "url": "https://github.com/aleczhang/atelier/issues"
+  },
+  "homepage": "https://github.com/aleczhang/atelier#readme"
+}

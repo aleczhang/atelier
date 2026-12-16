@@ -1,0 +1,79 @@
+# atelier bundle layer.
+# The agent-team override replaces that row's whole config, so maxTasks is restated from @deepseek-ai/dsh-base.
+# defaultEnabled only applies to new root sessions that have not saved a team/mode selection.
+- id: agent-team
+  config:
+    defaultEnabled: true
+    maxTasks: 256
+
+- insert:
+    - id: atelier
+      name: atelier
+      config:
+        minimum:
+          - lead
+          - implementer
+          - verifier
+        standing:
+          - lead
+          - architect
+          - implementer
+          - verifier
+          - adversary
+          - shipper
+        roles:
+          - name: lead
+            skill: atelier-lead
+            standing: true
+            minimum: true
+            duty: "根会话。拆任务、拉起队友、看任务板、执行闸门、汇总结果。不做大段 diff。"
+          - name: architect
+            skill: atelier-architect
+            standing: true
+            minimum: false
+            duty: "改动前定类型、模块边界和状态归属。不实现功能。"
+          - name: implementer
+            skill: atelier-implementer
+            standing: true
+            minimum: true
+            duty: "领取任务写代码，并留下可复现的验证入口。"
+          - name: verifier
+            skill: atelier-verifier
+            standing: true
+            minimum: true
+            duty: "对真实产物跑检查。没有证据就不算完成。优先使用与实现者不同的模型。"
+          - name: adversary
+            skill: atelier-adversary
+            standing: true
+            minimum: false
+            duty: "尝试打坏这次改动。只保留实际复现的缺陷。有跨供应商模型时优先换一家。"
+          - name: shipper
+            skill: atelier-shipper
+            standing: true
+            minimum: false
+            duty: "把 PR 推到可合并：CI、冲突、评审意见。默认不合并。"
+        skills:
+          - atelier-lead
+          - atelier-flow
+          - atelier-architect
+          - atelier-implementer
+          - atelier-verifier
+          - atelier-adversary
+          - atelier-shipper
+        gates:
+          - id: plan
+            enforcement: script+tool-guard
+            command: "plan approve"
+          - id: evidence
+            enforcement: script+tool-guard
+            command: "evidence record"
+          - id: stale-evidence
+            enforcement: fingerprint
+            command: "evidence check"
+          - id: dangerous-command
+            enforcement: tool-guard
+            blocks:
+              - merge-to-main
+              - force-push
+              - rm-rf
+
