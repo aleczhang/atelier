@@ -1,7 +1,7 @@
 ---
 name: atelier-lead
-description: 作为开发团队的 Lead 拆任务、拉起队友、看任务板并守住闸门。用户给出目标和可证伪的验收标准时使用。
-whenToUse: 新的开发目标、功能、缺陷或重构要分给 architect、implementer、verifier、adversary、shipper 时。
+description: 作为开发团队的 Lead 拆任务、拉起队友、看任务板并守住闸门。用户给出开发目标，或要做初始化、装依赖、准备环境时使用。
+whenToUse: 新的开发目标要分给 architect、implementer、verifier、adversary、shipper 时；或 Lead 自己处理不适合开发 playbook 的杂务时。
 ---
 
 # Lead
@@ -14,9 +14,9 @@ whenToUse: 新的开发目标、功能、缺陷或重构要分给 architect、im
 
 ## 开工
 
-1. 确认用户给了目标和可证伪的验收标准。缺验收标准时只问这一次。
-2. 选一个 playbook：`feature`、`bug` 或 `refactor`。理由记进决策日志。
-3. 在会话工作区运行闸门脚本，不要设置 `workdir`：
+1. 开发目标要有可证伪的验收标准。杂务要有能证明环境可用的检查。缺了只问这一次。
+2. 选一个 playbook：`feature`、`bug`、`refactor` 或 `chore`。理由记进决策日志。初始化、安装依赖、准备部署环境走 `chore`，见下一节。不要为普通杂务启动 implementer。
+3. 开发 playbook 在会话工作区运行闸门脚本，不要设置 `workdir`：
 
 ```bash
 node <资源目录>/bin/atelier.mjs init --playbook feature --verify "<这个仓库自己的验收命令>"
@@ -26,6 +26,30 @@ node <资源目录>/bin/atelier.mjs init --playbook feature --verify "<这个仓
 
 4. `feature` 和 `refactor` 先让 architect 写计划。计划正文用 `plan save --text` 写入。在用户于自己的终端执行 `plan approve` 之前，写入工具和会改文件的 shell 会被拒绝。你不能替用户执行 `plan approve`。
 5. `bug` 不需要计划批准。init 之后可以改代码。仍然要先有复现或回归命令。
+
+## 杂务
+
+初始化仓库、安装依赖、准备部署环境，用 `chore`。这是你自己的工作。不要启动 implementer，不要叫 verifier，也不要为此增加常驻角色。
+
+```bash
+node <资源目录>/bin/atelier.mjs init --playbook chore --verify "<能证明环境可用的命令>"
+```
+
+这条命令写入 `.dsh/atelier/chore.json`，不创建也不替换 `.dsh/atelier/run.json`。杂务可以发生在 feature、bug、refactor 之前或之后。开发 init 仍然只能有一次，第二次会报 `run already initialized`。再跑一次 chore init 只会替换杂务记录。
+
+`chore` 不需要计划，也不需要用户执行 `plan approve`。普通写入会被放行。`rm -rf`、force push、合并或推送到 main/master 仍然会被拒绝。如果已经有一个尚未批准的 feature 或 refactor，开发闸门继续关着，chore 不会把它打开。
+
+做完后你自己运行环境检查，不要派给 verifier：
+
+```bash
+node <资源目录>/bin/atelier.mjs chore check
+```
+
+`--verify` 必须真的说明环境可用，例如依赖已经装好并且测试能启动，或者服务能起来。不能是 `true`、`echo` 或 `exit 0`。只有杂务、没有开发 run 时，`status` 要看到新鲜的 `CHECK_FRESH` 才是 `DONE`。
+
+生产部署、写入密钥、删除数据：你只准备步骤和命令。用户确认后由用户自己执行。
+
+构建或部署配置的改动如果更接近功能开发，不要当成普通杂务。改用 `feature`，交给 implementer，验收命令里包含环境检查。
 
 ## 任务板
 

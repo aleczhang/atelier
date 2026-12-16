@@ -1,6 +1,6 @@
 ---
 name: atelier-flow
-description: 开发团队的 feature、bug、refactor 流程、闸门命令和决策日志。Lead 在拆任务前加载。
+description: 开发团队的 feature、bug、refactor、chore 流程、闸门命令和决策日志。Lead 在拆任务前加载。
 whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子命令时。
 ---
 
@@ -29,11 +29,25 @@ whenToUse: 需要选择 playbook、排列任务依赖，或查阅闸门脚本子
 
 与 feature 相同，计划必须先被批准。验收命令应证明行为没有被改坏，通常是现有测试。architect 写清楚哪些边界不动。
 
+## chore
+
+给初始化、安装依赖、准备部署环境用。Lead 自己做，不启动 implementer，不叫 verifier。
+
+1. `init --playbook chore --verify "<能证明环境可用的命令>"`。它写入 `chore.json`，不占用 `run.json`。可以在开发 run 之前或之后执行。
+2. 直接改环境。不需要 `plan approve`。危险命令仍然被拒绝。
+3. 做完后 Lead 自己运行 `chore check`。只有杂务时，`status` 出现 `CHECK_FRESH` 和 `DONE` 才算检查通过。
+4. 生产部署、密钥和删除数据只准备命令，由用户确认并自己执行。
+5. 构建或部署配置如果更接近功能开发，改走 feature，交给 implementer，验收命令里包含环境检查。已有未批准的 feature 或 refactor 时，chore 不会打开那个闸门。
+
+再次 `init --playbook chore` 会替换上一条杂务记录。开发 playbook 的第二次 init 仍然失败。
+
 ## 闸门
 
 | 命令 | 谁来跑 | 作用 |
 | --- | --- | --- |
-| `init --playbook <feature\|bug\|refactor> --verify "<cmd>"` | Lead | 一次。再次 init 会失败。 |
+| `init --playbook <feature\|bug\|refactor> --verify "<cmd>"` | Lead | 写入 `run.json`。一个项目只有一次，再次 init 会失败。 |
+| `init --playbook chore --verify "<环境检查>"` | Lead | 写入 `chore.json`。不占用开发 init。再次执行会替换杂务记录。 |
+| `chore check` | Lead | 跑杂务的环境检查并记下指纹。不需要 verifier。 |
 | `plan save --text "<markdown>"` | architect | 写入计划。不代表批准。 |
 | `plan approve` | 用户的终端 | 记下当前计划哈希。计划一改就失效。 |
 | `evidence record --task <id> --kind verify` | verifier | 跑 init 时的验证命令并记下指纹。 |

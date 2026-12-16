@@ -60,6 +60,11 @@
           - atelier-verifier
           - atelier-adversary
           - atelier-shipper
+        playbooks:
+          - feature
+          - bug
+          - refactor
+          - chore
         gates:
           - id: plan
             enforcement: script+tool-guard
@@ -70,6 +75,9 @@
           - id: stale-evidence
             enforcement: fingerprint
             command: "evidence check"
+          - id: chore-check
+            enforcement: script
+            command: "chore check"
           - id: dangerous-command
             enforcement: tool-guard
             blocks:
