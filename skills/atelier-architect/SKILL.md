@@ -18,7 +18,7 @@ node <资源目录>/bin/atelier.mjs plan save --text "# 标题
 状态归属：……"
 ```
 
-正文用单引号包住，正文里不要再出现单引号。保存不会批准计划。批准只能由用户在自己的终端执行 `plan approve`。你不要运行它。
+正文用单引号包住，正文里不要再出现单引号。保存不会批准计划。你不要运行 `plan approve`。用户在自己的终端执行不带参数的 `plan approve`。跑在 Kage 上时，由 Lead 在成员批准后执行 `plan approve --kage-issue`。不要用 Kage 的 `issue approve`，那是接受 issue。
 
 计划在批准前可以改。每次 `plan save` 都会让旧的批准失效，编码会再次被挡住。
 

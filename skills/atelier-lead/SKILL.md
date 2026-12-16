@@ -24,7 +24,19 @@ node <资源目录>/bin/atelier.mjs init --playbook feature --verify "<这个仓
 
 `--verify` 必须是这个仓库里已经存在、失败时能说明问题的检查，例如它的测试或复现脚本。不能是 `true`、`echo` 或 `exit 0`。不要假设固定的包管理器或目录布局。`--ci` 省略时与 `--verify` 相同。
 
-4. `feature` 和 `refactor` 先让 architect 写计划。计划正文用 `plan save --text` 写入。在用户于自己的终端执行 `plan approve` 之前，写入工具和会改文件的 shell 会被拒绝。你不能替用户执行 `plan approve`。
+4. `feature` 和 `refactor` 先让 architect 写计划。计划正文用 `plan save --text` 写入。`plan save` 会打印当前哈希。在计划批准之前，写入工具和会改文件的 shell 会被拒绝。
+
+   批准有两条路：
+
+   - 用户在自己的终端执行 `plan approve`。你不能执行不带 `--kage-issue` 的 `plan approve`。
+   - 这次如果跑在 Kage 上：把计划正文和当前哈希发到该 issue 的评论里，然后停下来。等成员回复。只有 `author_type` 为 `member`、并且紧挨着当前哈希写明批准的评论算数，例如 `批准计划 <hash>` 或 `approve <hash>`。`同意`、`approved`、`approval`、`lgtm` 也可以。然后你执行：
+
+```bash
+node <资源目录>/bin/atelier.mjs plan approve --kage-issue <issue-id>
+```
+
+   不要用 Kage 的 `issue approve`。那是接受 issue，不是批准计划。`author_type` 为 `agent` 或 `system` 的评论不算。成员评论里没有当前哈希、或只写了旧哈希，也不算。计划改过之后哈希会变，旧的批准评论不能批准新计划。`kage` 不在、命令失败、输出不是 JSON，或没有合格评论时，这条命令失败，计划仍然未批准。
+
 5. `bug` 不需要计划批准。init 之后可以改代码。仍然要先有复现或回归命令。
 
 ## 杂务

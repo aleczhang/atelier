@@ -9,6 +9,9 @@ import { renderPatch, ROLES, SKILL_NAMES } from '../lib/catalog.js'
 import { main } from '../lib/commands.js'
 import { dangerousReason } from '../lib/danger.js'
 import { judgeTool, shellAllowedWhilePlanning } from '../lib/guard.js'
+import { commentApprovesPlan } from '../lib/kage.js'
+import { policyText } from '../lib/policy.js'
+import { planHash, readRun } from '../lib/store.js'
 import { apply } from '../index.js'
 import { loadPackagedSkills } from '../lib/skills.js'
 
@@ -53,6 +56,7 @@ test('planning allowlist keeps reads and the gate script, and blocks writes', ()
   assert.equal(shellAllowedWhilePlanning(save), true)
   assert.equal(shellAllowedWhilePlanning('npm install'), false)
   assert.equal(shellAllowedWhilePlanning(`node ${script} plan approve`), false)
+  assert.equal(shellAllowedWhilePlanning(`node ${script} plan approve --kage-issue ISSUE-1`), true)
   assert.equal(shellAllowedWhilePlanning('echo hi > file.txt'), false)
 })
 
@@ -227,6 +231,8 @@ test('patch, skills, and plugin registration expose the six roles', async () => 
   assert.equal(section.name, 'atelier:policy')
   assert.match(section.text, /Team 模式/)
   assert.match(section.text, /chore/)
+  assert.match(section.text, /plan approve --kage-issue/)
+  assert.match(section.text, /issue approve/)
   assert.throws(() => apply({
     effect(fn) { fn() },
     skills: { registerProvider() { return () => {} } },
@@ -235,6 +241,279 @@ test('patch, skills, and plugin registration expose the six roles', async () => 
     workingDirectory: { get() { return packageRoot } },
   }, { roles: [], skills: [] }), /missing role lead/)
 })
+
+test('a member comment with the current plan hash approves', () => {
+  const dir = featureWorkspace()
+  const hash = planHash(dir)
+  const items = [
+    {
+      id: 'agent-1',
+      parent_id: null,
+      author_type: 'agent',
+      actor_type: 'member',
+      body: `批准计划 ${hash}`,
+      created_at: '2026-12-16T00:00:00.000Z',
+    },
+    memberComment(`批准计划 ${hash}`),
+  ]
+  const io = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], { cwd: dir, kageSpawn: kageSpawn(items), ...io }), 0)
+  assert.match(io.out.join('\n'), new RegExp(`plan approved hash=${hash}`))
+  assert.equal(readRun(dir).approvedPlanHash, hash)
+  const allowed = judgeTool({ name: 'edit', args: { file_path: 'src/app.js', old_string: 'a', new_string: 'b' }, workspace: dir, branch: 'main' })
+  assert.equal(allowed, undefined)
+  assert.equal(main(['plan', 'save', '--text', '# 计划\n\n改过了。\n'], { cwd: dir, ...capture() }), 0)
+  const edited = planHash(dir)
+  assert.notEqual(edited, hash)
+  const again = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], { cwd: dir, kageSpawn: kageSpawn(items), ...again }), 1)
+  assert.match(again.err.join('\n'), /no member comment approves/)
+  assert.equal(readRun(dir).approvedPlanHash, hash)
+  assert.notEqual(readRun(dir).approvedPlanHash, edited)
+  const denied = judgeTool({ name: 'write', args: { file_path: 'src/app.js', content: 'x' }, workspace: dir, branch: 'main' })
+  assert.match(denied, /计划未批准/)
+})
+
+test('an agent comment does not approve a plan', () => {
+  const dir = featureWorkspace()
+  const hash = planHash(dir)
+  const items = [
+    {
+      id: 'agent-1',
+      parent_id: null,
+      author_type: 'agent',
+      actor_type: 'member',
+      body: `批准计划 ${hash}`,
+      content: `approve ${hash}`,
+      created_at: '2026-12-16T00:00:00.000Z',
+    },
+    memberComment('批准计划，但没有哈希'),
+  ]
+  const io = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], { cwd: dir, kageSpawn: kageSpawn(items), ...io }), 1)
+  assert.match(io.err.join('\n'), /no member comment approves/)
+  assert.equal(readRun(dir).approvedPlanHash, null)
+  const denied = judgeTool({ name: 'write', args: { file_path: 'src/app.js', content: 'x' }, workspace: dir, branch: 'main' })
+  assert.match(denied, /计划未批准/)
+})
+
+test('a system comment does not approve a plan', () => {
+  const dir = featureWorkspace()
+  const hash = planHash(dir)
+  const items = [
+    {
+      id: 'system-1',
+      parent_id: null,
+      author_type: 'system',
+      actor_type: 'member',
+      content: `批准计划 ${hash}`,
+      created_at: '2026-12-16T00:00:00.000Z',
+    },
+  ]
+  const io = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], { cwd: dir, kageSpawn: kageSpawn(items), ...io }), 1)
+  assert.match(io.err.join('\n'), /no member comment approves/)
+  assert.equal(readRun(dir).approvedPlanHash, null)
+})
+
+test('a member comment with a stale or wrong hash does not approve', () => {
+  const dir = featureWorkspace()
+  const stale = planHash(dir)
+  assert.equal(main(['plan', 'save', '--text', '# 计划\n\n边界改过。\n'], { cwd: dir, ...capture() }), 0)
+  const current = planHash(dir)
+  assert.notEqual(stale, current)
+  const wrong = 'ab'.repeat(32)
+  assert.notEqual(wrong, current)
+  for (const hash of [stale, wrong]) {
+    const io = capture()
+    assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+      cwd: dir,
+      kageSpawn: kageSpawn([memberComment(`批准计划 ${hash}`)]),
+      ...io,
+    }), 1)
+    assert.match(io.err.join('\n'), /no member comment approves/)
+  }
+  const unrelated = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: dir,
+    kageSpawn: kageSpawn([memberComment(`请再改一版 ${current}`)]),
+    ...unrelated,
+  }), 1)
+  assert.equal(readRun(dir).approvedPlanHash, null)
+  const denied = judgeTool({ name: 'write', args: { file_path: 'src/app.js', content: 'x' }, workspace: dir, branch: 'main' })
+  assert.match(denied, /计划未批准/)
+})
+
+test('bare plan approve stays blocked and the kage form is allowed', () => {
+  const dir = featureWorkspace()
+  const bare = judgeTool({ name: 'bash', args: { command: `node ${script} plan approve` }, workspace: dir, branch: 'main' })
+  assert.match(bare, /plan approve/)
+  const allowed = judgeTool({ name: 'bash', args: { command: `node ${script} plan approve --kage-issue ISSUE-1` }, workspace: dir, branch: 'main' })
+  assert.equal(allowed, undefined)
+  const equals = judgeTool({ name: 'bash', args: { command: `node ${script} plan approve --kage-issue=ISSUE-1` }, workspace: dir, branch: 'main' })
+  assert.equal(equals, undefined)
+  const missing = judgeTool({ name: 'bash', args: { command: `node ${script} plan approve --kage-issue` }, workspace: dir, branch: 'main' })
+  assert.match(missing, /plan approve/)
+  const quoted = judgeTool({
+    name: 'bash',
+    args: { command: `node ${script} plan approve ' --kage-issue ISSUE-1'` },
+    workspace: dir,
+    branch: 'main',
+  })
+  assert.match(quoted, /plan approve/)
+  const shadowed = judgeTool({
+    name: 'bash',
+    args: { command: `PATH=/tmp/fake node ${script} plan approve --kage-issue ISSUE-1` },
+    workspace: dir,
+    branch: 'main',
+  })
+  assert.match(shadowed, /plan approve/)
+  const chained = judgeTool({
+    name: 'bash',
+    args: { command: `node ${script} plan approve ; node ${script} plan approve --kage-issue ISSUE-1` },
+    workspace: dir,
+    branch: 'main',
+  })
+  assert.match(chained, /plan approve/)
+  const verify = judgeTool({ name: 'bash', args: { command: `node ${script} verify set --mode on` }, workspace: dir, branch: 'main' })
+  assert.match(verify, /verify set/)
+  const forced = judgeTool({
+    name: 'bash',
+    args: { command: `node ${script} plan approve --kage-issue ISSUE-1 && git push --force` },
+    workspace: dir,
+    branch: 'feature',
+  })
+  assert.match(forced, /force push/)
+  assert.equal(readRun(dir).approvedPlanHash, null)
+})
+
+test('a failed kage invocation does not approve', () => {
+  const dir = featureWorkspace()
+  const hash = planHash(dir)
+  const missing = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], { cwd: dir, kageEnv: { PATH: '' }, ...missing }), 1)
+  assert.match(missing.err.join('\n'), /kage is not available/)
+  const junk = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: dir,
+    kageSpawn: () => ({ status: 0, stdout: 'not json', stderr: '' }),
+    ...junk,
+  }), 1)
+  assert.match(junk.err.join('\n'), /not JSON/)
+  const crashed = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: dir,
+    kageSpawn: () => ({
+      status: 3,
+      stdout: JSON.stringify({ items: [memberComment(`批准计划 ${hash}`)] }),
+      stderr: 'no such issue',
+    }),
+    ...crashed,
+  }), 1)
+  assert.match(crashed.err.join('\n'), /kage issue comment list failed/)
+  const shapeless = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: dir,
+    kageSpawn: () => ({ status: 0, stdout: JSON.stringify({ comments: [] }), stderr: '' }),
+    ...shapeless,
+  }), 1)
+  assert.match(shapeless.err.join('\n'), /items/)
+  assert.equal(readRun(dir).approvedPlanHash, null)
+  const denied = judgeTool({ name: 'write', args: { file_path: 'src/app.js', content: 'x' }, workspace: dir, branch: 'main' })
+  assert.match(denied, /计划未批准/)
+})
+
+test('approval phrases require a member, the current hash, and a nearby approval', () => {
+  const hash = 'ab'.repeat(32)
+  const yes = (text, author = 'member') => commentApprovesPlan({ author_type: author, content: text }, hash)
+  assert.equal(yes(`批准计划 ${hash}`), true)
+  assert.equal(yes(`approve ${hash}`), true)
+  assert.equal(yes(`LGTM ${hash}`), true)
+  assert.equal(yes(`同意 ${hash}`), true)
+  assert.equal(yes(`${hash} approved`), true)
+  assert.equal(yes(`approval ${hash}`), true)
+  assert.equal(yes(`不批准 ${hash}`), false)
+  assert.equal(yes(`不同意 ${hash}`), false)
+  assert.equal(yes(`没有批准 ${hash}`), false)
+  assert.equal(yes(`do not approve ${hash}`), false)
+  assert.equal(yes(`请再改 ${hash}`), false)
+  assert.equal(yes(`批准${'x'.repeat(200)}${hash}`), false)
+  assert.equal(yes(`批准计划 ${'cd'.repeat(32)}`), false)
+  assert.equal(yes(`批准计划 ${hash}`, 'agent'), false)
+  assert.equal(yes(`批准计划 ${hash}`, 'system'), false)
+  assert.equal(commentApprovesPlan({ author_type: 'member', actor_type: 'agent', body: '批准计划', content: hash }, hash), true)
+})
+
+test('bug and chore do not accept kage plan approval', () => {
+  const bug = tempDir()
+  gitInit(bug)
+  fs.writeFileSync(path.join(bug, 'check.js'), 'process.exit(0)\n')
+  assert.equal(main(['init', '--playbook', 'bug', '--verify', 'node check.js'], { cwd: bug, ...capture() }), 0)
+  const bugIo = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: bug,
+    kageSpawn: kageSpawn([memberComment(`批准计划 ${'ab'.repeat(32)}`)]),
+    ...bugIo,
+  }), 1)
+  assert.match(bugIo.err.join('\n'), /does not require a plan/)
+  assert.equal(readRun(bug).approvedPlanHash, null)
+  const bugWrite = judgeTool({ name: 'write', args: { file_path: 'src/app.js', content: 'x' }, workspace: bug, branch: 'main' })
+  assert.equal(bugWrite, undefined)
+
+  const chore = tempDir()
+  gitInit(chore)
+  fs.writeFileSync(path.join(chore, 'check.js'), 'process.exit(0)\n')
+  assert.equal(main(['init', '--playbook', 'chore', '--verify', 'node check.js'], { cwd: chore, ...capture() }), 0)
+  const choreIo = capture()
+  assert.equal(main(['plan', 'approve', '--kage-issue', 'ISSUE-1'], {
+    cwd: chore,
+    kageSpawn: kageSpawn([memberComment('批准计划')]),
+    ...choreIo,
+  }), 1)
+  assert.match(choreIo.err.join('\n'), /not initialized/)
+  assert.equal(fs.existsSync(path.join(chore, '.dsh', 'atelier', 'run.json')), false)
+})
+
+test('lead and flow skills tell Kage runs to use plan approve --kage-issue', () => {
+  const lead = fs.readFileSync(path.join(packageRoot, 'skills', 'atelier-lead', 'SKILL.md'), 'utf8')
+  const flow = fs.readFileSync(path.join(packageRoot, 'skills', 'atelier-flow', 'SKILL.md'), 'utf8')
+  assert.match(lead, /plan approve --kage-issue/)
+  assert.match(flow, /plan approve --kage-issue/)
+  assert.match(lead, /issue approve/)
+  assert.match(flow, /issue approve/)
+  assert.match(policyText(packageRoot), /plan approve --kage-issue/)
+  assert.match(policyText(packageRoot), /issue approve/)
+  assert.match(lead, /bug/)
+  assert.match(flow, /chore/)
+})
+
+function featureWorkspace() {
+  const dir = tempDir()
+  gitInit(dir)
+  fs.writeFileSync(path.join(dir, 'check.js'), 'process.exit(0)\n')
+  assert.equal(main(['init', '--playbook', 'feature', '--verify', 'node check.js'], { cwd: dir, ...capture() }), 0)
+  assert.equal(main(['plan', 'save', '--text', '# 计划\n\n验收：node check.js\n'], { cwd: dir, ...capture() }), 0)
+  return dir
+}
+
+function memberComment(text) {
+  return {
+    id: 'c-member',
+    parent_id: null,
+    author_type: 'member',
+    actor_type: 'member',
+    content: text,
+    created_at: '2026-12-16T00:00:00.000Z',
+  }
+}
+
+function kageSpawn(items, issue = 'ISSUE-1') {
+  return (command, args) => {
+    assert.equal(command, 'kage')
+    assert.deepEqual(args, ['issue', 'comment', 'list', issue])
+    return { status: 0, stdout: `${JSON.stringify({ items })}\n`, stderr: '' }
+  }
+}
 
 function capture() {
   const out = /** @type {string[]} */ ([])
